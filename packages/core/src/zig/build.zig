@@ -109,6 +109,8 @@ pub fn build(b: *std.Build) void {
 
     const run_test = b.addRunArtifact(test_exe);
     test_step.dependOn(&run_test.step);
+
+    addExampleExecutable(b, optimize);
 }
 
 fn buildAllTargets(b: *std.Build, optimize: std.builtin.OptimizeMode) void {
@@ -182,4 +184,38 @@ fn createTargetName(allocator: std.mem.Allocator, target: std.Target) ![]u8 {
             @tagName(target.os.tag),
         },
     );
+}
+
+fn addExampleExecutable(b: *std.Build, optimize: std.builtin.OptimizeMode) void {
+    const example_target_query = std.Target.Query{
+        .cpu_arch = builtin.cpu.arch,
+        .os_tag = builtin.os.tag,
+    };
+    const example_target = b.resolveTargetQuery(example_target_query);
+
+    const example = b.addExecutable(.{
+        .name = "opentui_zig_basic_tui",
+        .root_source_file = b.path("examples/basic_tui.zig"),
+        .target = example_target,
+        .optimize = optimize,
+    });
+
+    const opentui_module = b.createModule(.{
+        .root_source_file = b.path("lib.zig"),
+        .target = example_target,
+        .optimize = optimize,
+    });
+
+    applyZgDependencies(b, opentui_module, optimize, example_target);
+    example.root_module.addImport("opentui", opentui_module);
+    applyZgDependencies(b, example.root_module, optimize, example_target);
+
+    const install_example = b.addInstallArtifact(example, .{});
+
+    const build_example = b.step("build-zig-example", "Build the basic Zig TUI example");
+    build_example.dependOn(&install_example.step);
+
+    const run_example = b.addRunArtifact(example);
+    const run_example_step = b.step("run-zig-example", "Run the basic Zig TUI example");
+    run_example_step.dependOn(&run_example.step);
 }
